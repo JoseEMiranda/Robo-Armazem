@@ -5,10 +5,6 @@ Exemplos:
     python train.py --episodes 8000 --delivery-reward 50 --eps-decay 150000 \
         --buffer-size 200000 --lr 0.0005 --target-update 1000   # V1 (mais estável)
 
-Para combater a recompensa esparsa, parte dos episódios de TREINO começa em
-posições/bateria/estado de carga sorteados ("inícios variados"). A AVALIAÇÃO
-sempre parte da estação, como no problema real.
-
 Arquivos gerados: dqn_robo.pt (rede do último episódio), dqn_robo_best.pt
 (melhor rede na avaliação), curva_treino.png e retornos_treino.npy.
 Ctrl+C interrompe o treino e ainda salva tudo o que existe até ali.

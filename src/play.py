@@ -1,9 +1,10 @@
-"""Carrega o modelo treinado (dqn_robo.pt) e mostra o robô jogando no grid.
+"""Carrega um modelo treinado e mostra o robô jogando no grid.
 
 Exemplos:
-    python play.py                  # modelo treinado com bateria (V1)
-    python play.py --no-battery     # modelo treinado sem bateria (V0)
-    python play.py --delay 0.3      # mais devagar
+    python play.py                                   # DQN (dqn_robo.pt), com bateria
+    python play.py --no-battery                      # DQN treinado sem bateria (V0)
+    python play.py --model modelos/dqn_v1_best.pt    # outro arquivo de modelo
+    python play.py --algo ppo                        # PPO (ppo_robo_best.pt)
 
 No mapa: R = robô, r = robô carregando o item (maiúsculo/minúsculo).
 O robô usa só a política aprendida (sem ações aleatórias).
@@ -16,22 +17,36 @@ import torch
 
 from warehouse_env import WarehouseEnv
 from dqn_agent import QNetwork
+from ppo_agent import make_actor
 
 ACTION_NAMES = ["cima", "baixo", "esquerda", "direita", "interagir", "recarregar"]
+DEFAULT_MODEL = {"dqn": "dqn_robo.pt", "ppo": "ppo_robo_best.pt"}
+
+
+def load_policy(algo, path, obs_dim, n_actions):
+    """Devolve uma função obs(tensor) -> logits/valores Q; a ação é o argmax."""
+    if algo == "ppo":
+        net = make_actor(obs_dim, n_actions)
+        net.load_state_dict(torch.load(path, map_location="cpu")["actor"])
+    else:
+        net = QNetwork(obs_dim, n_actions)
+        net.load_state_dict(torch.load(path, map_location="cpu"))
+    net.eval()
+    return net
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default="dqn_robo.pt")
+    p.add_argument("--algo", choices=["dqn", "ppo"], default="dqn")
+    p.add_argument("--model", default=None, help="arquivo .pt (padrão depende do --algo)")
     p.add_argument("--no-battery", action="store_true",
                    help="use o mesmo valor do treino (V0 = sem bateria)")
     p.add_argument("--delay", type=float, default=0.15, help="segundos entre quadros")
     args = p.parse_args()
+    model_path = args.model or DEFAULT_MODEL[args.algo]
 
     env = WarehouseEnv(use_battery=not args.no_battery, render_mode="ansi")
-    net = QNetwork(env.observation_space.shape[0], env.action_space.n)
-    net.load_state_dict(torch.load(args.model, map_location="cpu"))
-    net.eval()
+    net = load_policy(args.algo, model_path, env.observation_space.shape[0], env.action_space.n)
 
     obs, info = env.reset()
     total, step, done, last = 0.0, 0, False, "-"
@@ -43,8 +58,8 @@ def main():
         time.sleep(args.delay)
 
         with torch.no_grad():
-            q = net(torch.as_tensor(obs, dtype=torch.float32).unsqueeze(0))
-        action = int(q.argmax(dim=1).item())
+            out = net(torch.as_tensor(obs, dtype=torch.float32).unsqueeze(0))
+        action = int(out.argmax(dim=1).item())
         obs, reward, terminated, truncated, info = env.step(action)
         total += reward
         last = ACTION_NAMES[action]

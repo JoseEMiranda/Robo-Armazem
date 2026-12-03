@@ -32,7 +32,8 @@ class WarehouseEnv(gym.Env):
 
     def __init__(self, layout=None, battery_max=45, carry_cost=2,
                  use_battery=True, max_deliveries=5, max_steps=200,
-                 delivery_reward=DELIVERY_REWARD, render_mode=None):
+                 delivery_reward=DELIVERY_REWARD, death_reward=DEAD_REWARD,
+                 charge_bonus=0.0, charge_bonus_below=20, render_mode=None):
         super().__init__()
         self.layout = layout or DEFAULT_LAYOUT
         self.h, self.w = len(self.layout), len(self.layout[0])
@@ -54,6 +55,9 @@ class WarehouseEnv(gym.Env):
         self.max_deliveries = max_deliveries
         self.max_steps = max_steps
         self.delivery_reward = delivery_reward
+        self.death_reward = death_reward            # penalidade quando a bateria zera
+        self.charge_bonus = charge_bonus            # bônus ao recarregar com bateria baixa
+        self.charge_bonus_below = charge_bonus_below
         self.render_mode = render_mode
 
         # Observação: [linha, coluna, carregando, bateria], tudo normalizado em [0, 1]
@@ -119,13 +123,15 @@ class WarehouseEnv(gym.Env):
 
         elif action == CHARGE:
             if self.pos == self.station and self.use_battery:
+                if self.battery <= self.charge_bonus_below:
+                    reward += self.charge_bonus
                 self.battery = self.battery_max
             else:
                 reward += INVALID_REWARD
 
         # Bateria zerada: fim do episódio (terminated)
         if self.use_battery and self.battery <= 0 and not terminated:
-            reward += DEAD_REWARD
+            reward += self.death_reward
             terminated = True
 
         # Limite de tempo: corte (truncated), não faz parte do MDP
